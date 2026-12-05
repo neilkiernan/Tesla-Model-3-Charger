@@ -39,15 +39,15 @@
  */
 
 //Define a version string of your firmware here
-#define VER 1.01.M2
+#define VER 1.02.M3
 
 /* Entries must be ordered as follows:
    1. Saveable parameters (id != 0)
    2. Temporary parameters (id = 0)
    3. Display values
  */
-//Next param id (increase when adding new parameter!): 26
-//Next value Id: 2053
+//Next param id (increase when adding new parameter!): 27
+//Next value Id: 2062
 /*              category     name         unit       min     max     default id */
 #define PARAM_LIST \
     PARAM_ENTRY(CAT_CHARGER, pacspnt,     "kW",      0,      11,     11,     2  ) \
@@ -63,8 +63,9 @@
     PARAM_ENTRY(CAT_CHARGER, idckp,       "",        0,      10000,  1,      12  ) \
     PARAM_ENTRY(CAT_CHARGER, idcki,       "",        0,      10000,  10,     13  ) \
     PARAM_ENTRY(CAT_CHARGER, activate,    DEVS,      0,      3,      3,      14  ) \
-    PARAM_ENTRY(CAT_CHARGER, pilotlim,    PILOTLIM,  0,      2,      1,      24  ) \
-    PARAM_ENTRY(CAT_CHARGER, pilotinv,    OFFON,     0,      1,      0,      25  ) \
+    PARAM_ENTRY(CAT_CHARGER, nocurT,      "s",       0,      600,    30,     24  ) \
+    PARAM_ENTRY(CAT_CHARGER, pilotlim,    PILOTLIM,  0,      2,      1,      25  ) \
+    PARAM_ENTRY(CAT_CHARGER, pilotinv,    OFFON,     0,      1,      0,      26  ) \
     PARAM_ENTRY(CAT_DCDC,    udcdc,       "V",       12,     15,     14,     15  ) \
     PARAM_ENTRY(CAT_DCDC,    PreChT,      "sec",     1,      10,     3,      23  ) \
     PARAM_ENTRY(CAT_GEN,     Alerts,      "",        0,      9,      0,      16  ) \
@@ -79,8 +80,8 @@
     VALUE_ENTRY(hwaclim,     "A",     2007 ) \
     VALUE_ENTRY(cablelim,    "A",     2008 ) \
     VALUE_ENTRY(evselim,     "A",     2009 ) \
-    VALUE_ENTRY(pilotduty,   "%",     2051 ) \
-    VALUE_ENTRY(aclimeff,    "A",     2052 ) \
+    VALUE_ENTRY(pilotduty,   "%",     2060 ) \
+    VALUE_ENTRY(aclimeff,    "A",     2061 ) \
     VALUE_ENTRY(powerac,     "kW",    2010 ) \
     VALUE_ENTRY(powerdcdc,   "W",     2011 ) \
     VALUE_ENTRY(udc,         "V",     2012 ) \
@@ -109,6 +110,15 @@
     VALUE_ENTRY(PCSAlerts,    ALERTS  ,2029 ) \
     VALUE_ENTRY(PCSAlertCnt,  "dig"  ,2037 ) \
     VALUE_ENTRY(cpuload,     "%",     2024 ) \
+    VALUE_ENTRY(hvage,       "s",     2051 ) \
+    VALUE_ENTRY(udcext,      "V",     2052 ) \
+    VALUE_ENTRY(DCDCState,   DSTATES, 2053 ) \
+    VALUE_ENTRY(DCDCSub,     DSUBS,   2054 ) \
+    VALUE_ENTRY(DCDCFault,   OFFON,   2055 ) \
+    VALUE_ENTRY(dcdcretry,   "dig",   2056 ) \
+    VALUE_ENTRY(laststop,    STOPRSN, 2057 ) \
+    VALUE_ENTRY(chgrestart,  "dig",   2058 ) \
+    VALUE_ENTRY(zerocur,     "s",     2059 ) \
 
 
 
@@ -117,10 +127,13 @@
 #define CHARGERS     "1=Charger1, 2=Charger2, 4=Charger3"
 #define C_STAT       "0=Init, 1=Idle, 2=Startup, 3=WaitAC, 4=Qualify, 5=Config, 6=Enable, 7=Shutdown, 8=Faulted, 9=CLRFaults"
 #define OFFON        "0=Off, 1=On"
+#define DSTATES      "0=Idle, 1=12vChg, 2=PchgStart, 3=Precharge, 4=HVactive, 5=Shutdown, 6=Error"
+#define DSUBS        "0=PwrUp, 1=Standby, 2=12vSupport, 3=DisHVBus, 4=PchgFastDis, 5=PchgSlowDis, 6=PchgDwellChg, 7=PchgDwellWait, 8=PchgDIRecov, 9=PchgActive, 10=PchgFltFastDis, 11=Shutdown, 12=12vSupFault, 13=DisHVFault, 14=PchgFault, 15=ClrFaults, 16=Faulted"
 #define CHFLAGS      "0=None, 1=Enabled, 2=Fault, 4=CheckAlive"
 #define TYPES        "0=48A_1P, 1=32A_1P, 2=16A_3P"
 #define GCFG         "0=None, 1=1P, 2=3P, 3=3PD"
-#define STATES       "0=Off, 1=WaitStart, 2=Enable, 3=Activate, 4=Run, 5=Stop, 6=DRIVE"
+#define STATES       "0=Off, 1=WaitStart, 2=Enable, 3=Activate, 4=Run, 5=DriveStart, 6=Drive, 7=Stop"
+#define STOPRSN      "0=None, 1=EnableLost, 2=Unplugged, 3=OverVolt, 4=Timeout, 5=Fault, 6=NoCurrent, 7=AcLive"
 #define INPUTS       "0=Type2, 2=Type1, 3=Manual"
 #define POLARITIES   "0=ActiveHigh, 1=ActiveLow"
 #define CAT_TEST     "Testing"

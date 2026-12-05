@@ -41,14 +41,24 @@ public:
     static void handle76C(uint32_t data[2]);
     static void AlertHandler();
 
+    //How old the last good PCS HV reading is, in units of 10 ms (stops counting at 60 s).
+    static uint16_t HvAge10ms();
+    //True when the PCS says its DC-DC converter is faulted (based on a recent 0x224 message).
+    static bool DcdcFault();
+    //True when a recent 0x224 message says the DC-DC is in "HV active" (state 4), i.e. it is actually running.
+    static bool DcdcHvActive();
+    //Goes up by one every time a new good HV reading arrives, so callers can tell new readings from old ones.
+    static uint16_t HvSeq();
+    //How old the last AC voltage (uac) reading is, in units of 10 ms (stops counting at 60 s).
+    //uac comes from PCS message 0x264, which normally arrives every 100 ms.
+    static uint16_t UacAge10ms();
+    //Call every 10 ms to keep the age counters running.
+    static void Tick10ms();
+
 
 
 private:
 
 };
-
-    static uint8_t CalcPCSChecksum(uint8_t *data, uint16_t id);
-    static int16_t ProcessTemps(uint16_t InVal);
-    static void ProcessCANRat(uint16_t AlertCANId,uint8_t AlertRxError);
 
 #endif /* PCSCan_h */
