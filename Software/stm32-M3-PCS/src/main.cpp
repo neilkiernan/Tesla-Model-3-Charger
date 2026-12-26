@@ -47,13 +47,16 @@ static uint8_t pwrDntmr=10;
 static bool ZeroPower=false;
 static bool DcdcRestarting=false;//true while DcdcRecovery() is holding the DC-DC switched off on purpose
 //Why the charger last went to STOP. Shown in the spot value "laststop".
-enum stopreasons { STOP_NONE, STOP_ENABLE, STOP_UNPLUG, STOP_OVERV, STOP_TIMEOUT, STOP_FAULT, STOP_NOCUR, STOP_ACLIVE };
+enum stopreasons { STOP_NONE, STOP_ENABLE, STOP_UNPLUG, STOP_OVERV, STOP_TIMEOUT, STOP_FAULT, STOP_NOCUR, STOP_ACLIVE, STOP_ACLOST };
 static uint8_t stopReason=STOP_NONE;
 static uint16_t recoverTmr=0;   //counts 100 ms steps while the inputs are good again after a stop
 static uint8_t restartCnt=0;    //how many automatic restarts have been done since the cable was plugged in
 static uint16_t runTicks=0;     //counts 100 ms steps of steady charging
 static uint16_t noCurTicks=0;   //counts 100 ms steps of "should be charging, but current is ~0"
 static uint16_t acWaitTmr=0;    //counts 100 ms steps in STOP while we wait for the AC mains to actually go away
+static uint8_t faultTicks=0;    //NK 1.02.M4: counts 100 ms steps with the PCS reporting CHG_STAT Faulted
+static bool acSeen=false;       //NK 1.02.M4: AC mains has been seen (fresh uac above AC_LOST_VOLTS) in this charge
+static uint8_t acLostTicks=0;   //NK 1.02.M4: counts 100 ms steps with AC gone (or uac stale) after it was seen
 
 //These two values are unmeasured guesses, not taken from a car or a bench test. They are fixed in the
 //code (not parameters) to keep the param list small.
@@ -63,6 +66,13 @@ static uint16_t acWaitTmr=0;    //counts 100 ms steps in STOP while we wait for 
 static const float AC_DEAD_VOLTS = 50.0f;
 static const uint16_t AC_DEAD_WAIT_TICKS = 100;
 static const uint16_t AC_FRESH_10MS = 100;   //1 s: message 0x264 normally arrives every 100 ms
+//NK 1.02.M4: AC loss while charging. Once AC has been seen, uac below AC_LOST_VOLTS (or no fresh uac)
+//for AC_LOST_TICKS 100 ms steps (2 s) ends the charge. Catches a mains trip or a pulled plug on a manual
+//(non-EVSE) input, where there is no plug signal. Also unmeasured guesses, like the two values above.
+static const float AC_LOST_VOLTS = 100.0f;
+static const uint8_t AC_LOST_TICKS = 20;
+//NK 1.02.M4: CHG_STAT must read Faulted for this many 100 ms steps (2 s) before the charge is stopped.
+static const uint8_t FAULT_TICKS = 20;
 
 //A simple "input filter". An input only changes its filtered state after the raw input has disagreed with it
 //for several readings in a row. One noisy reading (a spike on a long wire, a contact bounce) is ignored.
@@ -291,9 +301,36 @@ static bool CheckVoltage()
    return overVoltHits >= 3;
 }
 
+//NK 1.02.M4: this used to always return false, so a faulted PCS stayed in Run with HV requested.
+//True once the PCS has reported CHG_STAT 8 (Faulted) for 2 s in a row.
 static bool CheckChargerFaults()
 {
-    return 0;
+   if (Param::GetInt(Param::CHG_STAT) == 8)
+   {
+      if (faultTicks < 255) faultTicks++;
+   }
+   else
+   {
+      faultTicks = 0;
+   }
+   return faultTicks >= FAULT_TICKS;
+}
+
+//NK 1.02.M4: true once AC has been seen during this charge and then stays below AC_LOST_VOLTS
+//(or uac goes stale) for 2 s. Before AC has first appeared it never fires, so the normal start
+//(waiting for the EVSE or mains relay to close) is not affected.
+static bool CheckAcLost()
+{
+   bool fresh = PCSCan::UacAge10ms() <= AC_FRESH_10MS;
+   if (fresh && Param::GetFloat(Param::uac) >= AC_LOST_VOLTS)
+   {
+      acSeen = true;
+      acLostTicks = 0;
+      return false;
+   }
+   if (!acSeen) return false;
+   if (acLostTicks < 255) acLostTicks++;
+   return acLostTicks >= AC_LOST_TICKS;
 }
 
 //"The charger is running, below the HV cut-off, but not delivering current."
@@ -446,6 +483,9 @@ static void ChargerStateMachine()
          if (CheckUnplugged()) restartCnt=0;//new cable plugged in later: allow automatic restarts again
          noCurTicks=0;
          acWaitTmr=0;
+         faultTicks=0;
+         acSeen=false;
+         acLostTicks=0;
          if (CheckStartCondition())
          {
             startTime = rtc_get_counter_val();
@@ -489,6 +529,9 @@ static void ChargerStateMachine()
       case ACTIVATE:
          Param::SetInt(Param::opmode, 1);
          startTime = rtc_get_counter_val();
+         faultTicks=0;
+         acSeen=false;
+         acLostTicks=0;
          if (activate & 1)
             DigIo::chena_out.Clear();
          else
@@ -540,6 +583,12 @@ static void ChargerStateMachine()
          {
             DropToStateB();
             if (state != STOP) stopReason=STOP_FAULT;
+            state = STOP;
+         }
+         if (CheckAcLost())
+         {
+            DropToStateB();
+            if (state != STOP) stopReason=STOP_ACLOST;
             state = STOP;
          }
          if (!Param::GetBool(Param::enable))
@@ -634,6 +683,12 @@ static void ChargerStateMachine()
    }
 
    Param::SetInt(Param::laststop, stopReason);
+   //NK 1.02.M4: output pin states for the web interface. chena and dcdcena are active low.
+   Param::SetInt(Param::hvena, DigIo::hvena_out.Get());
+   Param::SetInt(Param::chgena, !DigIo::chena_out.Get());
+   Param::SetInt(Param::dcdcena, !DigIo::dcdcena_out.Get());
+   Param::SetInt(Param::pcsena, DigIo::pcsena_out.Get());
+   Param::SetInt(Param::evseact, DigIo::evseact_out.Get());
    Param::SetInt(Param::chgrestart, restartCnt);
    Param::SetFloat(Param::zerocur, noCurTicks / 10.0f);   //seconds of "should be charging, but current is ~0"
    Param::SetInt(Param::state, state);
@@ -754,7 +809,8 @@ static void DcdcRecovery()
 uint16_t ChgPwrRamp()
 {
 uint8_t Charger_state=Param::GetInt(Param::CHG_STAT);
-uint16_t Charger_Pwr_Max=Param::GetInt(Param::pacspnt)*1000;
+//NK 1.02.M4: GetFloat, not GetInt. GetInt drops the fraction, so 0.75 kW asked the PCS for 0 W.
+uint16_t Charger_Pwr_Max=(uint16_t)(Param::GetFloat(Param::pacspnt)*1000.0f);
 if(Charger_state!=6) ChgPower=0; //Set power =0 unless charger is enabled.
 if(ZeroPower) ChgPower=0;
 else

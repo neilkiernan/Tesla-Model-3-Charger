@@ -39,7 +39,7 @@
  */
 
 //Define a version string of your firmware here
-#define VER 1.02.M3
+#define VER 1.02.M4
 
 /* Entries must be ordered as follows:
    1. Saveable parameters (id != 0)
@@ -47,7 +47,7 @@
    3. Display values
  */
 //Next param id (increase when adding new parameter!): 27
-//Next value Id: 2062
+//Next value Id: 2067
 /*              category     name         unit       min     max     default id */
 #define PARAM_LIST \
     PARAM_ENTRY(CAT_CHARGER, pacspnt,     "kW",      0,      11,     11,     2  ) \
@@ -119,6 +119,11 @@
     VALUE_ENTRY(laststop,    STOPRSN, 2057 ) \
     VALUE_ENTRY(chgrestart,  "dig",   2058 ) \
     VALUE_ENTRY(zerocur,     "s",     2059 ) \
+    VALUE_ENTRY(hvena,       OFFON,   2062 ) \
+    VALUE_ENTRY(chgena,      OFFON,   2063 ) \
+    VALUE_ENTRY(dcdcena,     OFFON,   2064 ) \
+    VALUE_ENTRY(pcsena,      OFFON,   2065 ) \
+    VALUE_ENTRY(evseact,     OFFON,   2066 ) \
 
 
 
@@ -133,7 +138,7 @@
 #define TYPES        "0=48A_1P, 1=32A_1P, 2=16A_3P"
 #define GCFG         "0=None, 1=1P, 2=3P, 3=3PD"
 #define STATES       "0=Off, 1=WaitStart, 2=Enable, 3=Activate, 4=Run, 5=DriveStart, 6=Drive, 7=Stop"
-#define STOPRSN      "0=None, 1=EnableLost, 2=Unplugged, 3=OverVolt, 4=Timeout, 5=Fault, 6=NoCurrent, 7=AcLive"
+#define STOPRSN      "0=None, 1=EnableLost, 2=Unplugged, 3=OverVolt, 4=Timeout, 5=Fault, 6=NoCurrent, 7=AcLive, 8=AcLost"
 #define INPUTS       "0=Type2, 2=Type1, 3=Manual"
 #define POLARITIES   "0=ActiveHigh, 1=ActiveLow"
 #define CAT_TEST     "Testing"
