@@ -39,7 +39,7 @@
  */
 
 //Define a version string of your firmware here
-#define VER 1.02.M4
+#define VER 1.02.M5
 
 /* Entries must be ordered as follows:
    1. Saveable parameters (id != 0)
@@ -47,7 +47,7 @@
    3. Display values
  */
 //Next param id (increase when adding new parameter!): 27
-//Next value Id: 2067
+//Next value Id: 2069
 /*              category     name         unit       min     max     default id */
 #define PARAM_LIST \
     PARAM_ENTRY(CAT_CHARGER, pacspnt,     "kW",      0,      11,     11,     2  ) \
@@ -124,6 +124,8 @@
     VALUE_ENTRY(dcdcena,     OFFON,   2064 ) \
     VALUE_ENTRY(pcsena,      OFFON,   2065 ) \
     VALUE_ENTRY(evseact,     OFFON,   2066 ) \
+    VALUE_ENTRY(lastalert,   ALERTS,  2067 ) \
+    VALUE_ENTRY(alertage,    "s",     2068 ) \
 
 
 

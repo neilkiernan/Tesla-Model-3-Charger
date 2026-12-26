@@ -52,6 +52,10 @@ public:
     //How old the last AC voltage (uac) reading is, in units of 10 ms (stops counting at 60 s).
     //uac comes from PCS message 0x264, which normally arrives every 100 ms.
     static uint16_t UacAge10ms();
+    //NK 1.02.M5: most recent alert ID from the PCS alert log message 0x424, and how long ago it
+    //arrived in units of 10 ms (stops counting at 60 s). Recorded whether or not AlertLog is on.
+    static uint8_t LastAlert();
+    static uint16_t AlertAge10ms();
     //Call every 10 ms to keep the age counters running.
     static void Tick10ms();
 

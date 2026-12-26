@@ -37,6 +37,8 @@ static uint16_t dcdcAge10ms = AGE_NEVER;     //time since the last 0x224 message
 static bool     dcdcFaultNow = false;        //true while the PCS says its DC-DC is faulted
 static uint8_t  dcdcStateNow = 0;            //last DCDCState from 0x224 (4 = HV active)
 static uint16_t acAge10ms = AGE_NEVER;       //time since the last 0x264 message (AC line voltage, uac)
+static uint8_t lastAlertId = 0;               //NK 1.02.M5: most recent alert ID from 0x424
+static uint16_t alertAge10ms = AGE_NEVER;    //NK 1.02.M5: time since the last 0x424 alert message
 float LVVolts=0;
 float DCDCPwr=0;
 int16_t TempLocal=0;
@@ -263,6 +265,8 @@ void PCSCan::handle424(uint32_t data[2])  //PCS Alert Log
 {
     uint8_t* bytes = (uint8_t*)data;
     PCSAlertId=bytes[0];
+    lastAlertId=PCSAlertId;   //NK 1.02.M5
+    alertAge10ms=0;
     if(Param::GetBool(Param::AlertLog))
     {
     pcs_alert_matrix[PCS_AlertCnt]=PCSAlertId;
@@ -341,6 +345,17 @@ void PCSCan::Tick10ms()
     if (lvAge10ms < AGE_NEVER) lvAge10ms++;
     if (dcdcAge10ms < AGE_NEVER) dcdcAge10ms++;
     if (acAge10ms < AGE_NEVER) acAge10ms++;
+    if (alertAge10ms < AGE_NEVER) alertAge10ms++;
+}
+
+uint8_t PCSCan::LastAlert()
+{
+    return lastAlertId;
+}
+
+uint16_t PCSCan::AlertAge10ms()
+{
+    return alertAge10ms;
 }
 
 uint16_t PCSCan::HvAge10ms()

@@ -57,6 +57,8 @@ static uint16_t acWaitTmr=0;    //counts 100 ms steps in STOP while we wait for 
 static uint8_t faultTicks=0;    //NK 1.02.M4: counts 100 ms steps with the PCS reporting CHG_STAT Faulted
 static bool acSeen=false;       //NK 1.02.M4: AC mains has been seen (fresh uac above AC_LOST_VOLTS) in this charge
 static uint8_t acLostTicks=0;   //NK 1.02.M4: counts 100 ms steps with AC gone (or uac stale) after it was seen
+static bool chgEnSeen=false;    //NK 1.02.M5: the PCS has reported CHG_STAT 6 (Enable) in this charge
+static uint8_t sessionTicks=0;  //NK 1.02.M5: 100 ms steps since this charge reached EVSEACTIVATE (stops at 255)
 
 //These two values are unmeasured guesses, not taken from a car or a bench test. They are fixed in the
 //code (not parameters) to keep the param list small.
@@ -73,6 +75,9 @@ static const float AC_LOST_VOLTS = 100.0f;
 static const uint8_t AC_LOST_TICKS = 20;
 //NK 1.02.M4: CHG_STAT must read Faulted for this many 100 ms steps (2 s) before the charge is stopped.
 static const uint8_t FAULT_TICKS = 20;
+//NK 1.02.M5: a Faulted status left over from the last session can still show while the PCS starts up.
+//Only count faults once the PCS has reached Enable, or after FAULT_ARM_TICKS (10 s) in Run, whichever is first.
+static const uint8_t FAULT_ARM_TICKS = 100;
 
 //A simple "input filter". An input only changes its filtered state after the raw input has disagreed with it
 //for several readings in a row. One noisy reading (a spike on a long wire, a contact bounce) is ignored.
@@ -305,6 +310,11 @@ static bool CheckVoltage()
 //True once the PCS has reported CHG_STAT 8 (Faulted) for 2 s in a row.
 static bool CheckChargerFaults()
 {
+   if (!chgEnSeen && sessionTicks < FAULT_ARM_TICKS)
+   {
+      faultTicks = 0;
+      return false;
+   }
    if (Param::GetInt(Param::CHG_STAT) == 8)
    {
       if (faultTicks < 255) faultTicks++;
@@ -486,6 +496,8 @@ static void ChargerStateMachine()
          faultTicks=0;
          acSeen=false;
          acLostTicks=0;
+         chgEnSeen=false;
+         sessionTicks=0;
          if (CheckStartCondition())
          {
             startTime = rtc_get_counter_val();
@@ -532,6 +544,8 @@ static void ChargerStateMachine()
          faultTicks=0;
          acSeen=false;
          acLostTicks=0;
+         chgEnSeen=false;
+         sessionTicks=0;
          if (activate & 1)
             DigIo::chena_out.Clear();
          else
@@ -543,7 +557,13 @@ static void ChargerStateMachine()
          state = EVSEACTIVATE;
          break;
       case EVSEACTIVATE:
-          if(PCS_CHG_Status==3)//Activate EVSE when PCS enters wait for AC state.
+          if (sessionTicks < 255) sessionTicks++;   //NK 1.02.M5
+          if (PCS_CHG_Status == 6) chgEnSeen = true; //NK 1.02.M5
+          //NK 1.02.M5: was only CHG_STAT 3 (WaitAC). When AC is already on before the PCS starts (Foccci or
+          //a manual input running the pilot), the PCS can pass WaitAC between our 100 ms samples, so the 0 W
+          //clamp was never released and the charger sat in Enable drawing nothing. Release it for any state
+          //from WaitAC to Enable.
+          if(PCS_CHG_Status>=3 && PCS_CHG_Status<=6)//Activate EVSE when PCS enters wait for AC state.
           {
          DigIo::evseact_out.Set();
          DigIo::acpres_out.Set();
@@ -689,6 +709,10 @@ static void ChargerStateMachine()
    Param::SetInt(Param::dcdcena, !DigIo::dcdcena_out.Get());
    Param::SetInt(Param::pcsena, DigIo::pcsena_out.Get());
    Param::SetInt(Param::evseact, DigIo::evseact_out.Get());
+   //NK 1.02.M5: most recent PCS alert and its age. alertage under 60 s means it arrived recently;
+   //60 means "60 s or more ago, or none since power-up" (lastalert 0 = none).
+   Param::SetInt(Param::lastalert, PCSCan::LastAlert());
+   Param::SetFloat(Param::alertage, PCSCan::AlertAge10ms() / 100.0f);
    Param::SetInt(Param::chgrestart, restartCnt);
    Param::SetFloat(Param::zerocur, noCurTicks / 10.0f);   //seconds of "should be charging, but current is ~0"
    Param::SetInt(Param::state, state);
